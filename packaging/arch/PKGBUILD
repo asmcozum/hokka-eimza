@@ -1,0 +1,27 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Arch Linux ve türevleri. Derlemez: aynı sürümün tar.gz dosyasındaki programı paketler.
+# hokka-<sürüm>-linux-x64.tar.gz bu klasöre konur, sonra: makepkg
+pkgname=hokka
+pkgver=0.1.5
+pkgrel=1
+pkgdesc="AKİS kartlarıyla web sayfalarında e-imza için açık kaynak yerel servis"
+arch=(x86_64)
+url="https://github.com/asmcozum/hokka-eimza"
+license=(GPL-3.0-or-later)
+depends=(ccid glibc hicolor-icon-theme libgcc libnotify nss pcsclite xdg-utils)
+install=hokka.install
+backup=(etc/xdg/autostart/hokka.desktop)
+options=(!strip !debug)
+_d="hokka-$pkgver-linux-x64"
+source=("$_d.tar.gz")
+sha256sums=(SKIP) # yerel dosya; indirilen sürüm SHA256SUMS ile doğrulanır
+
+package() {
+  cd "$_d"
+  install -Dm755 hokka -t "$pkgdir/usr/bin"
+  install -Dm644 hokka-autostart.desktop "$pkgdir/etc/xdg/autostart/hokka.desktop"
+  install -Dm644 hokka.desktop -t "$pkgdir/usr/share/applications"
+  install -Dm644 hokka.png -t "$pkgdir/usr/share/icons/hicolor/256x256/apps"
+  install -Dm644 LICENSE LICENSE-EXCEPTION NOTICE THIRD-PARTY-LICENSES.txt -t "$pkgdir/usr/share/licenses/hokka"
+  install -Dm644 README.md SECURITY.md -t "$pkgdir/usr/share/doc/hokka"
+}

@@ -1,0 +1,6 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+blank_issues_enabled: true
+contact_links:
+  - name: Güvenlik açığı bildirimi
+    url: https://github.com/asmcozum/hokka-eimza/security/advisories/new
+    about: Güvenlik açıklarını herkese açık kayıtla değil, buradan bildirin.

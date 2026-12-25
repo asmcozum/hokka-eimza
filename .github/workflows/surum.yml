@@ -1,0 +1,225 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# v1.2.3 etiketi: üç sistem için derler, paketler, kaynağını kanıtlar ve TASLAK sürüm oluşturur.
+# Elle çalıştırılırsa yalnızca paketleri derler, sürüm oluşturmaz.
+name: Sürüm
+on:
+  push:
+    tags: ["v[0-9]+.[0-9]+.[0-9]+"]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: surum-${{ github.ref }}
+  cancel-in-progress: false
+env:
+  RUST: "1.100.1"
+jobs:
+  hazirlik:
+    runs-on: ubuntu-22.04
+    outputs:
+      surum: ${{ steps.s.outputs.surum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: s
+        name: Etiket ile Cargo.toml aynı mı
+        run: |
+          S=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          case "$GITHUB_REF" in refs/tags/*) test "$GITHUB_REF_NAME" = "v$S" ;; esac
+          echo "surum=$S" >> "$GITHUB_OUTPUT"
+
+  windows:
+    needs: hazirlik
+    runs-on: windows-2022
+    timeout-minutes: 40
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      RUSTFLAGS: "-C target-feature=+crt-static" # ek VC++ paketi gerekmesin
+    defaults:
+      run: { shell: bash }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: node scripts/lisanslar.js x86_64-pc-windows-msvc
+      - name: Paketle
+        run: |
+          choco install innosetup --no-progress -y
+          MSYS2_ARG_CONV_EXCL='*' "/c/Program Files (x86)/Inno Setup 6/ISCC.exe" "/DSurum=$SURUM" 'packaging\windows\hokka.iss'
+          D="dist/hokka-$SURUM-windows-x64"; mkdir "$D"
+          cp target/release/hokka.exe LICENSE LICENSE-EXCEPTION NOTICE README.md SECURITY.md dist/THIRD-PARTY-LICENSES.txt "$D/"
+          (cd dist && 7z a -tzip "hokka-$SURUM-windows-x64.zip" "hokka-$SURUM-windows-x64")
+          rm -r "$D" dist/THIRD-PARTY-LICENSES.txt
+      - name: Kur, çalıştır, kaldır
+        shell: pwsh
+        run: |
+          $setup = (Get-ChildItem dist\*-kurulum.exe).FullName
+          $p = Start-Process $setup -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES /NORESTART' -Wait -PassThru
+          if ($p.ExitCode) { throw "kurulum: $($p.ExitCode)" }
+          $app = "$env:LOCALAPPDATA\Programs\Hokka"
+          foreach ($v in (Get-Item "$app\hokka.exe", $setup).VersionInfo) {
+            if ("$($v.ProductName)".Trim() -ne 'Hokka e-Imza' -or "$($v.ProductVersion)".Trim() -ne $env:SURUM) { throw "sürüm bilgisi: $($v.FileName)" }
+          }
+          if (-not (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Hokka) { throw 'başlangıç kaydı' }
+          Start-Process "$app\unins000.exe" -ArgumentList '/VERYSILENT /SUPPRESSMSGBOXES' -Wait
+          Start-Sleep 3
+          if (Test-Path "$app\hokka.exe") { throw 'kaldırılamadı' }
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: paket-windows, path: dist/*, if-no-files-found: error }
+
+  linux:
+    needs: hazirlik
+    runs-on: ubuntu-22.04 # eski glibc: Debian 12, Pardus 23, Fedora ve sonrası
+    timeout-minutes: 40
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with: { tool: "cargo-deb,cargo-generate-rpm" }
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+      - run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev
+      - run: cargo test --release --locked
+      - run: cargo build --release --locked
+      - run: node scripts/lisanslar.js x86_64-unknown-linux-gnu
+      - name: Paketle
+        run: |
+          strip target/release/hokka || true
+          cargo deb --no-build --output "dist/hokka-$SURUM-linux-x64.deb"
+          cargo generate-rpm --output "dist/hokka-$SURUM-linux-x64.rpm"
+          D="hokka-$SURUM-linux-x64"; mkdir "dist/$D"
+          cp target/release/hokka packaging/linux/hokka.desktop packaging/linux/hokka-autostart.desktop packaging/hokka.png LICENSE LICENSE-EXCEPTION NOTICE README.md SECURITY.md dist/THIRD-PARTY-LICENSES.txt "dist/$D/"
+          tar -C dist -czf "dist/$D.tar.gz" "$D"
+          rm -r "dist/$D" dist/THIRD-PARTY-LICENSES.txt
+      - name: Kur ve uçtan uca dene
+        run: |
+          for p in pcscd libccid; do dpkg-deb -f dist/*.deb Depends | grep -qw "$p"; done
+          sudo apt-get update && sudo apt-get install -y --no-install-recommends ./dist/*.deb
+          dpkg -s pcscd libccid > /dev/null
+          test -f /etc/xdg/autostart/hokka.desktop
+          sh scripts/uctan-uca.sh /usr/bin/hokka
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: paket-linux, path: dist/*, if-no-files-found: error }
+
+  arch:
+    needs: [hazirlik, linux]
+    runs-on: ubuntu-22.04
+    container: archlinux:base-devel
+    timeout-minutes: 15
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+    steps:
+      - run: pacman -Syu --noconfirm --needed git
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: paket-linux, path: girdi }
+      - name: Paketle
+        run: |
+          useradd -m paketci
+          install -d -o paketci /tmp/arch dist
+          cp packaging/arch/* "girdi/hokka-$SURUM-linux-x64.tar.gz" /tmp/arch/
+          sed -i "s/^pkgver=.*/pkgver=$SURUM/" /tmp/arch/PKGBUILD
+          chown -R paketci /tmp/arch
+          su paketci -c 'cd /tmp/arch && makepkg --nodeps'
+          cp /tmp/arch/hokka-*.pkg.tar.zst dist/
+      - name: Kur, uçtan uca dene, kaldır
+        run: |
+          pacman -U --noconfirm dist/*.pkg.tar.zst
+          pacman -Q pcsclite ccid
+          test -f /etc/xdg/autostart/hokka.desktop
+          sh scripts/uctan-uca.sh /usr/bin/hokka
+          pacman -R --noconfirm hokka
+          test ! -e /usr/bin/hokka
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: paket-arch, path: dist/*, if-no-files-found: error }
+
+  fedora:
+    needs: linux
+    runs-on: ubuntu-22.04
+    container: fedora:latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: paket-linux, path: girdi }
+      - name: Kur, uçtan uca dene, kaldır
+        run: |
+          dnf install -y --setopt=install_weak_deps=False ./girdi/*.rpm
+          rpm -q pcsc-lite pcsc-lite-ccid
+          test -f /etc/xdg/autostart/hokka.desktop
+          sh scripts/uctan-uca.sh /usr/bin/hokka
+          dnf remove -y hokka
+          test ! -e /usr/bin/hokka
+
+  macos:
+    needs: hazirlik
+    runs-on: macos-15
+    timeout-minutes: 40
+    env:
+      SURUM: ${{ needs.hazirlik.outputs.surum }}
+      MACOSX_DEPLOYMENT_TARGET: "11.0"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install $RUST --profile minimal --target x86_64-apple-darwin,aarch64-apple-darwin && rustup default $RUST
+      - run: cargo test --release --locked
+      - run: |
+          cargo build --release --locked --target aarch64-apple-darwin
+          cargo build --release --locked --target x86_64-apple-darwin
+      - run: node scripts/lisanslar.js aarch64-apple-darwin
+      - name: Paketle (Apple Silicon + Intel)
+        run: |
+          D="hokka-$SURUM-macos-universal"; mkdir "dist/$D"
+          lipo -create -output target/hokka target/{aarch64,x86_64}-apple-darwin/release/hokka
+          sh scripts/macos-uygulama.sh target/hokka "dist/$D" "$SURUM"
+          test "$("dist/$D/Hokka.app/Contents/MacOS/hokka" --surum)" = "Hokka $SURUM"
+          cp packaging/macos/*.sh LICENSE LICENSE-EXCEPTION NOTICE README.md SECURITY.md dist/THIRD-PARTY-LICENSES.txt "dist/$D/"
+          chmod +x "dist/$D"/*.sh
+          tar -C dist -czf "dist/$D.tar.gz" "$D"
+          rm -r "dist/$D" dist/THIRD-PARTY-LICENSES.txt
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with: { name: paket-macos, path: dist/*, if-no-files-found: error }
+
+  yayin:
+    if: startsWith(github.ref, 'refs/tags/')
+    needs: [hazirlik, windows, linux, arch, fedora, macos]
+    runs-on: ubuntu-22.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: "paket-*", path: dist, merge-multiple: true }
+      - run: cd dist && sha256sum * > SHA256SUMS && cat SHA256SUMS
+      - if: ${{ !github.event.repository.private }} # GitHub kaynak kanıtını yalnızca herkese açık depoda üretir
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with: { subject-path: "dist/*" }
+      - name: Taslak sürüm
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SURUM: ${{ needs.hazirlik.outputs.surum }}
+        run: |
+          U="https://github.com/$GITHUB_REPOSITORY"; I="$U/releases/download/$GITHUB_REF_NAME"; B="$U/blob/$GITHUB_REF_NAME"
+          P=$(cd dist && ls hokka-*.pkg.tar.zst)
+          cat > notlar.md <<SON
+          | Sistem | İndir |
+          |---|---|
+          | **Windows 10/11** | [Kurulum/Setup.exe]($I/hokka-$SURUM-windows-x64-kurulum.exe) · [Taşınabilir/Portable.zip]($I/hokka-$SURUM-windows-x64.zip) |
+          | **Debian, Ubuntu, Pardus** | [deb]($I/hokka-$SURUM-linux-x64.deb) |
+          | **Fedora** | [rpm]($I/hokka-$SURUM-linux-x64.rpm) |
+          | **Arch** | [pkg.tar.zst]($I/$P) |
+          | **Diğer Linux** | [tar.gz]($I/hokka-$SURUM-linux-x64.tar.gz) |
+          | **macOS 11+** | [tar.gz]($I/hokka-$SURUM-macos-universal.tar.gz) |
+
+          [Kurulum]($B/docs/KURULUM.md) · [Değişiklikler]($B/CHANGELOG.md)
+
+          Windows dosyaları dijital olarak imzalı değildir; "bilinmeyen yayımcı" uyarısı görüntülenebilir. Kurmadan önce [yasal uyarıyı]($B/README.md#yasal-uyarı) okuyun.
+          SON
+          gh release create "$GITHUB_REF_NAME" dist/* --repo "$GITHUB_REPOSITORY" --draft --verify-tag --title "Hokka e-İmza $SURUM" --notes-file notlar.md

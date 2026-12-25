@@ -1,0 +1,97 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[package]
+name = "hokka"
+version = "0.1.5"
+edition = "2024"
+description = "AKİS kartlarıyla web sayfalarında e-imza için açık kaynak yerel servis"
+license = "GPL-3.0-or-later"
+repository = "https://github.com/asmcozum/hokka-eimza"
+readme = "README.md"
+publish = false
+
+[dependencies]
+base64 = "0.23.1"
+cryptoki = "0.12.1"
+cryptoki-sys = "0.5"
+flate2 = "1"
+libloading = "0.8"
+serde_json = "1.0.157"
+sha2 = "0.11.3"
+time = "0.3"
+x509-parser = "0.18.1"
+zeroize = "1.9.2"
+
+[target.'cfg(windows)'.dependencies]
+schannel = "0.1.31"
+windows = { version = "0.101", features = ["Data_Xml_Dom", "Foundation", "UI_Notifications"] }
+windows-sys = { version = "0.101.0", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_NetworkManagement_IpHelper", "Win32_Networking_WinSock", "Win32_Security", "Win32_Security_Authorization", "Win32_Security_Credentials", "Win32_Security_Cryptography", "Win32_Security_Cryptography_Catalog", "Win32_Security_Cryptography_Sip", "Win32_Security_WinTrust", "Win32_Storage_FileSystem", "Win32_System_Console", "Win32_System_Diagnostics_Debug", "Win32_System_Diagnostics_ToolHelp", "Win32_System_ErrorReporting", "Win32_System_LibraryLoader", "Win32_System_Registry", "Win32_System_SystemInformation", "Win32_System_Threading", "Win32_System_Time", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+pcsc = "2.9"
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-native-certs = "0.8"
+
+[target.'cfg(target_os = "linux")'.dependencies]
+ksni = { version = "0.3.9", default-features = false, features = ["async-io", "blocking"] }
+zbus = { version = "5", default-features = false, features = ["async-io", "blocking-api"] }
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-foundation = "0.10"
+core-foundation-sys = "0.8"
+objc2 = "0.6"
+objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "NSApplication", "NSButton", "NSCell", "NSControl", "NSEvent", "NSGraphicsContext", "NSImage", "NSMenu", "NSMenuItem", "NSResponder", "NSRunningApplication", "NSStatusBar", "NSStatusBarButton", "NSStatusItem", "NSView", "objc2-core-foundation"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSData", "NSGeometry", "NSObject", "NSString", "NSThread"] }
+security-framework = "3.7"
+
+[build-dependencies]
+png = "0.18.1"
+winresource = "0.1.34"
+
+[dev-dependencies]
+p384 = { version = "0.14.0", features = ["pkcs8", "ecdsa"] }
+rcgen = { version = "0.14.12", default-features = false, features = ["ring", "pem"] }
+
+[profile.release]
+lto = true
+strip = true
+codegen-units = 1
+
+[package.metadata.deb]
+maintainer = "Hokka e-İmza katkıda bulunanlar <asmcozum@users.noreply.github.com>"
+section = "utils"
+conf-files = ["/etc/xdg/autostart/hokka.desktop"]
+depends = "$auto, pcscd, libccid, libnss3-tools, libnotify-bin, xdg-utils"
+extended-description = "AKİS nitelikli elektronik imza kartıyla web sayfalarında giriş ve imzalama yapan yerel servis. AKİS kart sürücüsü yoksa TÜBİTAK sitesinden indirilir."
+assets = [
+    ["target/release/hokka", "usr/bin/", "755"],
+    ["packaging/linux/hokka-autostart.desktop", "etc/xdg/autostart/hokka.desktop", "644"],
+    ["packaging/linux/hokka.desktop", "usr/share/applications/", "644"],
+    ["packaging/hokka.png", "usr/share/icons/hicolor/256x256/apps/", "644"],
+    ["LICENSE", "usr/share/doc/hokka/", "644"],
+    ["LICENSE-EXCEPTION", "usr/share/doc/hokka/", "644"],
+    ["NOTICE", "usr/share/doc/hokka/", "644"],
+    ["SECURITY.md", "usr/share/doc/hokka/", "644"],
+    ["dist/THIRD-PARTY-LICENSES.txt", "usr/share/doc/hokka/", "644"],
+]
+
+[package.metadata.generate-rpm]
+assets = [
+    { source = "target/release/hokka", dest = "/usr/bin/hokka", mode = "755" },
+    { source = "packaging/linux/hokka-autostart.desktop", dest = "/etc/xdg/autostart/hokka.desktop", mode = "644", config = "noreplace" },
+    { source = "packaging/linux/hokka.desktop", dest = "/usr/share/applications/hokka.desktop", mode = "644" },
+    { source = "packaging/hokka.png", dest = "/usr/share/icons/hicolor/256x256/apps/hokka.png", mode = "644" },
+    { source = "LICENSE", dest = "/usr/share/licenses/hokka/LICENSE", mode = "644" },
+    { source = "LICENSE-EXCEPTION", dest = "/usr/share/licenses/hokka/LICENSE-EXCEPTION", mode = "644" },
+    { source = "SECURITY.md", dest = "/usr/share/doc/hokka/SECURITY.md", mode = "644" },
+    { source = "NOTICE", dest = "/usr/share/licenses/hokka/NOTICE", mode = "644" },
+    { source = "dist/THIRD-PARTY-LICENSES.txt", dest = "/usr/share/licenses/hokka/THIRD-PARTY-LICENSES.txt", mode = "644" },
+]
+
+[package.metadata.generate-rpm.requires]
+pcsc-lite = "*"
+pcsc-lite-ccid = "*"
+nss-tools = "*"
+libnotify = "*"
+xdg-utils = "*"
