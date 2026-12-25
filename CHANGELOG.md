@@ -1,5 +1,9 @@
 # Değişiklikler
 
+## 0.1.8
+
+- Windows'ta sığmayıp kesilen bildirimler kısaltıldı
+
 ## 0.1.7
 
 - Kullanıcının bir şey yapması gereken durumlar üç sistemde de bildirimle söylenir: art arda yanlış PIN, kilitli PIN, PW Signer'ın

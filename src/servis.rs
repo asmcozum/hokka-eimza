@@ -205,9 +205,8 @@ impl Service {
             self.leave(&mut state);
             return None;
         }
-        (!self.enter(&mut state, Mode::Waiting)).then(|| format!(
-            "{} açılamadı: bilgisayarınızda bu işi yapan başka bir e-imza servisi çalışıyor. Hokka'yı kullanmak için o programı \
-             kaldırın; kapandığında Hokka kendiliğinden devreye girer.", self.name))
+        (!self.enter(&mut state, Mode::Waiting))
+            .then(|| format!("{} açılamadı: başka bir program kullanıyor. O kapanınca Hokka devreye girer.", self.name))
     }
 
     /// Sırasını bekleyen servis, kapı boşaldıysa açılır. Kapatılmış servise dokunulmaz.

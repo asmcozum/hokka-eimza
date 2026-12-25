@@ -88,7 +88,7 @@ pub fn open() -> Option<Credential> {
     let credential = Credential::load();
     if let Err(e) = &credential {
         println!("{e}");
-        crate::tepsi::notify(&format!("Hokka açılamadı: yerel sertifika kurulamadı. {}", result.err().unwrap_or(e.clone())));
+        crate::tepsi::notify(&format!("Hokka açılamadı. {}", result.err().unwrap_or(e.clone())));
         // Oturum yöneticisi, program kapanınca başlattığı bildirim komutunu da sonlandırır.
         std::thread::sleep(Duration::from_secs(2));
     }

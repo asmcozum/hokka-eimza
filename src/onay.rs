@@ -72,10 +72,7 @@ impl State {
         // Yazılamazsa aynı değişiklik için yeniden uyarılmaz.
         self.file = found;
         self.save();
-        let text =
-            "İzin dosyası Hokka dışında değiştirilmiş. Verdiğiniz izinler sıfırlandı; siteler ve programlar yeniden sorulacak.";
-        println!("{text}");
-        std::thread::spawn(move || tepsi::notify(text));
+        uyari::permissions_reset();
     }
 
     fn save(&mut self) {
@@ -152,10 +149,14 @@ pub fn is_program(entry: &str) -> bool {
 /// Kullanıcıya gösterilen ad: site adresi veya programın dosya adı.
 pub fn label(entry: &str) -> String {
     let name = program_path(entry).map_or(entry, |p| p.rsplit(['/', '\\']).next().unwrap_or(p)).replace(char::is_control, "?");
-    // Uzun adın sonu gösterilir: sitenin gerçek sahibi oradadır.
-    match name.char_indices().rev().nth(69) {
-        Some((cut, _)) if cut > 0 => format!("…{}", &name[cut..]),
-        _ => name,
+    ending(&name, 70)
+}
+
+/// Uzun metnin sonu: sitenin gerçek sahibi ve programın adı oradadır.
+pub(crate) fn ending(text: &str, max: usize) -> String {
+    match text.char_indices().rev().nth(max - 1) {
+        Some((cut, _)) if cut > 0 => format!("…{}", text[cut..].trim_start_matches('…')),
+        _ => text.into(),
     }
 }
 
@@ -267,7 +268,9 @@ pub fn question(site: &str) -> (String, String) {
     (
         title,
         match program_path(site) {
-            Some(path) => format!("{what} Bu programı siz açmadıysanız reddedin: {}", path.replace(char::is_control, "?")),
+            Some(path) => {
+                format!("{what} Bu programı siz açmadıysanız reddedin: {}", ending(&path.replace(char::is_control, "?"), 90))
+            }
             None if site.split(':').next().is_some_and(|name| name.ends_with(".gov.tr")) => {
                 format!("{what} Siteyi siz açmadıysanız reddedin.")
             }

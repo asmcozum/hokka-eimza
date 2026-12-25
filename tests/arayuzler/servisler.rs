@@ -70,7 +70,10 @@ fn yields_to_another_service() {
     assert!(TcpListener::bind(format!("[::1]:{a}")).is_ok(), "adreslerden biri doluysa öteki de alınmaz");
     assert!(yielded.label().contains("kullanıyor)") && yielded.is_blocked());
     assert!(yielded.label().contains("arayuzler-"), "kapıyı tutan programın adı: {}", yielded.label());
-    assert!(chosen.toggle().is_some_and(|m| m.contains("kaldırın")), "kullanıcı açınca uyarılır");
+    assert!(
+        chosen.toggle().is_some_and(|m| m.contains("başka bir program") && m.chars().count() <= 110),
+        "kullanıcı açınca uyarılır"
+    );
     assert!(chosen.mode() == Mode::Waiting && !chosen.is_on());
     // Açılışta çekilen servise tıklamak da açma isteğidir; ikinci tıklama vazgeçmektir.
     assert!(!closed.start() && closed.toggle().is_some() && closed.toggle().is_none());

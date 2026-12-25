@@ -2,6 +2,7 @@
 //! Kullanıcının bir şey yapması gereken durumlar. Metinler ve yinelenme aralıkları burada durur; gösterim `tepsi::notify`
 //! iledir ve bütün sistemlerde aynıdır. Kişisel veri yazılmaz.
 use crate::locked;
+use crate::onay::ending;
 use crate::token::Error;
 use crate::zaman::Moment;
 use std::sync::Mutex;
@@ -14,6 +15,12 @@ const HOUR: Duration = Duration::from_secs(3600);
 const DAY: Duration = Duration::from_secs(24 * 3600);
 /// Kartın bitişine bu kadar gün kala uyarılır.
 const EXPIRY_DAYS: i64 = 30;
+
+/// Windows bildirimi en çok 4 satır (yaklaşık 120 harf) gösterir, kalanını keser.
+#[cfg(test)]
+pub(crate) const LIMIT: usize = 110;
+/// Metinde geçen site veya program adının en uzun hali.
+const NAME: usize = 40;
 
 /// Son gösterilen metinler.
 #[derive(Default)]
@@ -51,19 +58,15 @@ fn say(text: String, quiet: Duration) {
 fn card_text(error: &Error) -> String {
     match error {
         Error::Blocked => {
-            "Art arda yanlış PIN girildi; kart kilitlenmesin diye imza durduruldu. Kartı çıkarıp yeniden takın ve doğru PIN'i \
-             girin. Tek deneme hakkınız olur; yine yanlış girerseniz kart kilitlenebilir."
-                .into()
+            "Art arda yanlış PIN girildi. Kartı çıkarıp takın. Dikkat: yine yanlış girerseniz kart kilitlenebilir.".into()
         }
-        Error::PinLocked => "Kartınızın PIN'i kilitli. Çıkarıp takmak kilidi açmaz; kartı aldığınız kuruma başvurun.".into(),
-        Error::PinIncorrect => "PIN yanlış, imza atılmadı. PIN'inizi denetleyip yeniden deneyin.".into(),
-        Error::PinLength => {
-            "Girdiğiniz PIN'in uzunluğu geçersiz; karta gönderilmedi. PIN'inizi denetleyip yeniden deneyin.".into()
-        }
-        Error::Lost => "Kart bağlantısı koptu, imza atılmadı. Kartı çıkarıp takın, sayfayı yenileyip yeniden deneyin.".into(),
+        Error::PinLocked => "Kartınızın PIN'i kilitli; çıkarıp takmak açmaz. Kartı aldığınız kuruma başvurun.".into(),
+        Error::PinIncorrect => "PIN yanlış, imza atılmadı. Denetleyip yeniden deneyin.".into(),
+        Error::PinLength => "PIN uzunluğu geçersiz, karta gönderilmedi. Denetleyip yeniden deneyin.".into(),
+        Error::Lost => "Kart bağlantısı koptu. Kartı çıkarıp takın, sayfayı yenileyip yeniden deneyin.".into(),
         Error::Other(reason) => {
-            let reason: String = reason.chars().take(120).collect();
-            format!("İmza atılmadı: {reason} Sayfayı yenileyip yeniden deneyin.")
+            let reason: String = reason.chars().take(70).collect();
+            format!("İmza atılmadı: {reason} Sayfayı yenileyin.")
         }
     }
 }
@@ -81,9 +84,7 @@ pub fn card(error: &Error) {
 }
 
 fn denied_text(site: &str) -> String {
-    format!(
-        "{site} e-imzanıza erişemedi: bu siteye izin vermemiştiniz. Kullanmak istiyorsanız Hokka menüsündeki Siteler bölümünden izin verin."
-    )
+    format!("{} engellendi: izin vermemiştiniz. İzin için: Hokka menüsü > Siteler", ending(site, NAME))
 }
 
 /// Daha önce reddedilmiş site yeniden istedi.
@@ -99,18 +100,16 @@ pub fn just_denied(site: &str) {
 /// İzin, istek yanıtsız kaldıktan sonra verildi.
 pub fn allowed_late(name: &str, program: bool) {
     let next = if program { "Programda işlemi yeniden deneyin." } else { "Sayfayı yenileyip yeniden deneyin." };
-    say(format!("{name} için izin verildi. {next}"), REPEAT);
+    say(format!("{} için izin verildi. {next}", ending(name, NAME)), REPEAT);
 }
 
 fn expiry_text(end: OffsetDateTime, now: OffsetDateTime) -> Option<String> {
     let days = (end - now).whole_days();
     if end <= now {
-        Some(
-            "Takılı kartın e-imza süresi dolmuş; bu kartla imza atılamaz. Yenilemek için kartı aldığınız kuruma başvurun.".into(),
-        )
+        Some("Kartınızın e-imza süresi dolmuş, imza atılamaz. Yenilemek için kartı aldığınız kuruma başvurun.".into())
     } else if days < EXPIRY_DAYS {
         let left = if days == 0 { "bugün doluyor".into() } else { format!("{days} gün sonra doluyor") };
-        Some(format!("Takılı kartın e-imza süresi {left}. Yenilemek için kartı aldığınız kuruma başvurun."))
+        Some(format!("Kartınızın e-imza süresi {left}. Yenilemek için kartı aldığınız kuruma başvurun."))
     } else {
         None
     }
@@ -124,35 +123,28 @@ pub fn expiry(end: OffsetDateTime) {
 }
 
 pub fn misdirected() {
-    say(
-        "PW Signer adresi bu bilgisayarı göstermiyor. SGK, OGN ve Reçetem sayfalarında PIN girmeyin; ağ ve hosts ayarlarını \
-         denetleyin."
-            .into(),
-        HOUR,
-    );
+    say("PIN girmeyin! PW Signer adresi (SGK, OGN, Reçetem) başka bilgisayara gidiyor. Ağ ayarlarını denetleyin.".into(), HOUR);
 }
 
 /// Kart okuyuculara ulaşan sistem servisi çalışmıyor.
 pub fn reader_service() {
     let text = if cfg!(windows) {
-        "Windows'un Akıllı Kart hizmeti devre dışı; e-imza kartınız görünmez. Hizmetler (services.msc) penceresinde bu hizmetin \
-         başlangıç türünü \"El ile\" yapıp başlatın."
+        "Akıllı Kart hizmeti devre dışı. services.msc'de başlangıç türünü \"El ile\" yapıp başlatın."
     } else if cfg!(target_os = "macos") {
-        "Kart okuyucuya ulaşılamıyor; e-imza kartınız görünmez. Okuyucuyu çıkarıp takın, düzelmezse bilgisayarı yeniden başlatın."
+        "Kart okuyucuya ulaşılamıyor. Okuyucuyu çıkarıp takın; düzelmezse bilgisayarı yeniden başlatın."
     } else {
-        "Akıllı kart servisi (pcscd) kullanılamıyor; e-imza kartınız görünmez. Başlatmak için terminalde: \
-         sudo systemctl enable --now pcscd.socket"
+        "pcscd servisi çalışmıyor, kart görünmez. Terminalde: sudo systemctl enable --now pcscd.socket"
     };
     say(text.into(), DAY);
 }
 
+/// İzin dosyası dışarıdan değiştirilmiş.
+pub fn permissions_reset() {
+    say("İzin dosyası Hokka dışında değiştirilmiş. İzinler sıfırlandı; siteler ve programlar yeniden sorulacak.".into(), REPEAT);
+}
+
 pub fn unsupported_processor() {
-    say(
-        "Kart takılı, ama TÜBİTAK bu bilgisayarın işlemcisi için AKİS sürücüsü yayımlamıyor. E-imzanızı başka bir bilgisayarda \
-         kullanın."
-            .into(),
-        DAY,
-    );
+    say("TÜBİTAK bu bilgisayarın işlemcisi için AKİS sürücüsü yayımlamıyor. Kart burada kullanılamaz.".into(), DAY);
 }
 
 #[cfg(test)]
@@ -181,14 +173,27 @@ mod tests {
         assert!(text(0).unwrap().contains("dolmuş") && text(-400).unwrap().contains("dolmuş"));
     }
 
-    /// Windows bildirimi 255 birimden uzun metni keser.
     #[test]
     fn texts_fit() {
-        let errors =
-            [Error::Blocked, Error::PinLocked, Error::PinIncorrect, Error::PinLength, Error::Lost, Error::Other("ş".repeat(500))];
-        let texts = errors.iter().map(card_text).chain([denied_text(&"a".repeat(71))]);
-        for text in texts {
-            assert!(text.encode_utf16().count() <= 255, "{text}");
+        let errors = [
+            Error::Blocked,
+            Error::PinLocked,
+            Error::PinIncorrect,
+            Error::PinLength,
+            Error::Lost,
+            Error::Other("Sertifikaya ait özel anahtar yok.".into()),
+        ];
+        errors.iter().for_each(|e| say(card_text(e), REPEAT));
+        denied(&"a".repeat(71));
+        allowed_late(&"a".repeat(71), true);
+        allowed_late(&"a".repeat(71), false);
+        let now = OffsetDateTime::now_utc();
+        [-1, 0, 29].iter().for_each(|d| expiry(now + time::Duration::days(*d)));
+        [misdirected, reader_service, permissions_reset, unsupported_processor].iter().for_each(|show| show());
+        let said = locked(&SAID);
+        assert!(said.0.len() >= 14);
+        for (text, _) in &said.0 {
+            assert!(text.chars().count() <= LIMIT, "{} harf: {text}", text.chars().count());
         }
     }
 }

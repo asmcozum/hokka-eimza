@@ -79,7 +79,7 @@ pub fn start(again: bool) {
             }
             Err(e) => {
                 println!("AKİS sürücüsü kurulamadı: {e}");
-                notify("AKİS sürücüsü kurulamadı. Hokka menüsünden yeniden deneyebilirsiniz; ayrıntı Kayıtlar'da.");
+                notify("AKİS sürücüsü kurulamadı. Hokka menüsünden yeniden deneyin; ayrıntı Kayıtlar'da.");
             }
         }
         if let Some(done) = DONE.get() {
