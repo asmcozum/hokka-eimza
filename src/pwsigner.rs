@@ -2,7 +2,7 @@
 //! SGK, OGN, Reçetem ve aynı betiği kullanan sayfaların arayüzü (https, 16357): POST, multipart "parameters" = base64(JSON), yanıt "([...])".
 use crate::erisim::{Guarded, Refused};
 use crate::http::{Head, TOO_LARGE, clean, is_site, respond, take_pin, text, unsupported};
-use crate::token::{Entry, Terminal, TokenService, sha256};
+use crate::token::{Entry, Error, Terminal, TokenService, sha256};
 use crate::zaman::parts;
 use base64::Engine;
 use base64::engine::general_purpose::STANDARD;
@@ -144,6 +144,11 @@ fn card_action(
     let serial = text(request, "certSerialNumber");
     let data = || STANDARD.decode(text(request, "dataBase64")).map_err(|_| "dataBase64 geçersiz".to_string());
     let flag = |key: &str| request.get(key).and_then(Value::as_bool).unwrap_or(true);
+    // Sayfa her hatada aynı kodu alır ve nedeni gösteremez.
+    let failed = |e: Error| {
+        service.announce(&e);
+        e.to_string()
+    };
     match action {
         "listCardTypeAndSlots" => Ok(service.list_terminals().iter().map(|t| terminal(uuid, t)).collect()),
         "listSignerCertificatesAsJSON" => {
@@ -151,14 +156,13 @@ fn card_action(
             Ok(list.iter().map(|e| describe(uuid, e)).collect())
         }
         "signCAdES_BES" => {
-            let cms = service
-                .sign_cades(slot, serial, pin, &data()?, flag("isAttached"), flag("addSigningTime"))
-                .map_err(|e| e.to_string())?;
+            let cms =
+                service.sign_cades(slot, serial, pin, &data()?, flag("isAttached"), flag("addSigningTime")).map_err(failed)?;
             let encoded = STANDARD.encode(cms);
             Ok(vec![filled(reply(uuid, "0"), &[("signedMime", encoded.clone()), ("signature", encoded)])])
         }
         _ => {
-            let signature = service.sign_digest(slot, serial, pin, &data()?).map_err(|e| e.to_string())?;
+            let signature = service.sign_digest(slot, serial, pin, &data()?).map_err(failed)?;
             Ok(vec![filled(reply(uuid, "0"), &[("signature", STANDARD.encode(signature))])])
         }
     }

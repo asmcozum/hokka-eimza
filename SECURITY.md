@@ -7,7 +7,7 @@
 **Kart ve PIN**
 
 - PIN ve imza işlemleri hiçbir zaman kendiliğinden yinelenmez.
-- Art arda 2 başarısız PIN denemesinden sonra kart çıkarılıp takılana kadar imza atılmaz; sonrasında her takışta tek deneme yapılabilir.
+- Art arda 2 başarısız PIN denemesinden sonra kart çıkarılıp takılana kadar imza atılmaz ve bu, bildirimle söylenir; sonrasında her takışta tek deneme yapılabilir.
   Sayaç yalnızca doğru PIN ile sıfırlanır.
 - Boş veya kartın kabul etmediği uzunlukta PIN ve özet olmayan veri karta gönderilmez.
 - PIN'den hemen önce kartın seri numarası okunur; kart değiştiyse işlem durur.

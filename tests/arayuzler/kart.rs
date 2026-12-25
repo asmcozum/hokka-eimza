@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Kart takma, çıkarma, kopma ve PIN koruması.
 use crate::sahte_kart::*;
+use crate::tel::*;
 use hokka::token::{Card, CardSession, Error, RawCertificate, Result, TokenService, sha384};
 use p384::ecdsa::Signature;
 use p384::ecdsa::signature::hazmat::PrehashVerifier;
@@ -87,6 +88,62 @@ fn pin_guard() {
     assert!(sign(&s, &a, PIN).is_err());
     replug(&w, &s, &a);
     assert!(sign(&s, &a, PIN).is_ok(), "çıkar-tak sonrası açılır");
+}
+
+/// Koruma devreye girer girmez ve sürdükçe kullanıcıya haber verilir; doğru PIN ve ilk yanlışta verilmez.
+#[test]
+fn blocked_pin_is_announced() {
+    let a = token("A", 7);
+    let world = Shared::default();
+    world.lock().unwrap().insert(&a);
+    let (w, told) = (world.clone(), Arc::new(Mutex::new(Vec::new())));
+    let record = told.clone();
+    let card = move || Ok(Box::new(Fake(w.clone())) as Box<dyn Card>);
+    let s = Arc::new(TokenService::new(card).with_warning(move |e| record.lock().unwrap().push(e.to_string())));
+    let count = || told.lock().unwrap().len();
+    assert!(sign(&s, &a, PIN).is_ok());
+    assert!(sign(&s, &a, "0000").is_err());
+    assert_eq!(count(), 0);
+    assert!(matches!(sign(&s, &a, "0000"), Err(Error::PinIncorrect)));
+    assert_eq!(count(), 1, "ikinci yanlışta hemen");
+    assert!(matches!(sign(&s, &a, PIN), Err(Error::Blocked)));
+    assert_eq!(count(), 2);
+    replug(&world, &s, &a);
+    assert!(sign(&s, &a, PIN).is_ok());
+    assert_eq!(count(), 2);
+    world.lock().unwrap().refusal = Some(|| Error::PinLocked);
+    assert!(sign(&s, &a, "0000").is_err());
+    assert_eq!(told.lock().unwrap().last(), Some(&Error::PinLocked.to_string()));
+}
+
+/// PW Signer sayfası her hatada aynı kodu alır: neden, kullanıcıya bildirilir.
+#[test]
+fn page_errors_are_announced() {
+    use base64::{Engine, engine::general_purpose::STANDARD};
+    let a = token("A", 7);
+    let world = Shared::default();
+    world.lock().unwrap().insert(&a);
+    let (w, told) = (world.clone(), Arc::new(Mutex::new(Vec::new())));
+    let record = told.clone();
+    let card = move || Ok(Box::new(Fake(w.clone())) as Box<dyn Card>);
+    let g = open(&Arc::new(TokenService::new(card).with_warning(move |e| record.lock().unwrap().push(e.to_string()))));
+    let sign = |number: &str, pin: &str| {
+        let json = format!(
+            r#"{{"action":"signCAdES_BES","slotId":"1","certSerialNumber":"{number}","dataBase64":"QUJD","pincode":"{pin}"}}"#
+        );
+        let body =
+            format!("--B\r\nContent-Disposition: form-data; name=\"parameters\"\r\n\r\n{}\r\n--B--\r\n", STANDARD.encode(json));
+        let head = format!("Origin: https://a.gov.tr\r\nHost: {}\r\nContent-Length: {}", hokka::pwsigner::HOST, body.len());
+        let mut wire = Wire(std::io::Cursor::new(format!("POST / HTTP/1.1\r\n{head}\r\n\r\n{body}").into_bytes()), Vec::new());
+        hokka::pwsigner::handle(&mut wire, &g).unwrap();
+        std::mem::take(&mut *told.lock().unwrap())
+    };
+    assert!(sign("7", PIN).is_empty());
+    assert_eq!(sign("7", "1"), [Error::PinLength.to_string()]);
+    assert_eq!(sign("7", "0000"), [Error::PinIncorrect.to_string()]);
+    assert_eq!(sign("8", PIN), ["Sertifika kartta bulunamadı."]);
+    world.lock().unwrap().fault = Some("sign");
+    assert_eq!(sign("7", PIN), [Error::Lost.to_string()]);
 }
 
 #[test]

@@ -3,12 +3,15 @@
 use std::time::Duration;
 use windows_sys::Win32::Foundation::{SCARD_E_NO_READERS_AVAILABLE, SCARD_E_TIMEOUT, WAIT_OBJECT_0};
 use windows_sys::Win32::Security::Credentials::*;
+use windows_sys::Win32::System::Registry::{HKEY_LOCAL_MACHINE, RRF_RT_REG_DWORD, RegGetValueW};
 use windows_sys::Win32::System::Threading::{INFINITE, WaitForSingleObject};
 
 /// Okuyucu eklenip çıkarılınca haber veren özel ad.
 const PNP: &str = r"\\?PnP?\Notification";
 /// Değişiklik olmasa da bekleyiş arada yenilenir (olay kaçarsa toparlansın).
 const RECHECK: u32 = 10 * 60 * 1000;
+/// Hizmetin kayıt defterindeki başlangıç türü.
+const SERVICE_DISABLED: u32 = 4;
 
 struct Context(usize);
 
@@ -93,12 +96,34 @@ fn follow(context: &Context, last: &mut Option<Seen>, changed: &dyn Fn(usize)) -
     }
 }
 
+/// Akıllı Kart hizmeti devre dışı mı. Hizmetin çalışmaması olağandır: Windows onu okuyucu takılınca başlatır.
+fn is_disabled() -> bool {
+    let (key, name) = (crate::wide(r"SYSTEM\CurrentControlSet\Services\SCardSvr"), crate::wide("Start"));
+    let (mut start, mut size) = (0u32, 4u32);
+    // SAFETY: metinler NUL ile biter; çıktı alanı bildirilen boyuttadır.
+    let code = unsafe {
+        RegGetValueW(
+            HKEY_LOCAL_MACHINE,
+            key.as_ptr(),
+            name.as_ptr(),
+            RRF_RT_REG_DWORD,
+            std::ptr::null_mut(),
+            (&raw mut start).cast(),
+            &mut size,
+        )
+    };
+    code == 0 && start == SERVICE_DISABLED
+}
+
 pub fn watch(changed: impl Fn(usize) + Send + 'static) {
     std::thread::spawn(move || {
         let mut last: Option<Seen> = None;
         loop {
             if let Some(context) = Context::open() {
                 follow(&context, &mut last, &changed);
+            }
+            if is_disabled() {
+                crate::uyari::reader_service();
             }
             // Son okuyucu çıkarılınca Windows akıllı kart servisini durdurur.
             if last.as_ref() != Some(&Seen::new()) {

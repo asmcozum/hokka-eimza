@@ -74,6 +74,7 @@ Süresi 10 yıldır (macOS'ta 820 gün).
 | Özel anahtar | Windows deposunda, dışa aktarılamaz | Yalnızca kullanıcının okuyabildiği dosya | Yalnızca kullanıcının okuyabildiği dosya |
 | Kurulum | Windows onay ister | Hokka açılınca kendisi kurar | macOS parola ister |
 | Yenileme | Bitişe 60 gün kala sorar | Kendisi yeniler, Kayıtlar'a yazar | Bitişe 60 gün kala sorar |
+| Silinirse | Yeniden kurmayı önerir | Kendisi ekler | Yeniden kurmayı önerir |
 
 Linux'ta sonradan açılan Firefox profilleri en geç bir saat içinde eklenir; ana parola (primary password) kullanan profillere eklenemez.
 

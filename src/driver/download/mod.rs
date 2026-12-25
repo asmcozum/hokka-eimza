@@ -33,7 +33,12 @@ pub enum State {
     Idle,
     Working,
     Failed,
+    /// Bu işlemci için sürücü yok; yeniden denemek işe yaramaz.
+    Unsupported,
 }
+
+/// Windows ve Linux paketleri yalnızca x86-64 içindir.
+const SUPPORTED: bool = cfg!(any(target_arch = "x86_64", target_os = "macos"));
 
 static STATE: Mutex<State> = Mutex::new(State::Idle);
 static DONE: OnceLock<Box<dyn Fn() + Send + Sync>> = OnceLock::new();
@@ -50,6 +55,10 @@ pub fn on_done(done: impl Fn() + Send + Sync + 'static) {
 /// İndirmeyi başlatır. Başarısız olduysa yalnızca kullanıcı isteyince (`again`) yeniden denenir.
 pub fn start(again: bool) {
     let mut state = crate::locked(&STATE);
+    if !SUPPORTED {
+        *state = State::Unsupported;
+        return crate::uyari::unsupported_processor();
+    }
     if *state == State::Working || (*state == State::Failed && !again) {
         return;
     }
@@ -94,7 +103,7 @@ fn path() -> Option<PathBuf> {
 
 /// Paketi indirir, doğrular ve sürücüyü Hokka'nın klasörüne koyar.
 pub fn install() -> Result<(), String> {
-    if !cfg!(any(target_arch = "x86_64", target_os = "macos")) {
+    if !SUPPORTED {
         return Err("TÜBİTAK bu işlemci için sürücü yayımlamıyor.".into());
     }
     let archive = crate::https::get("TÜBİTAK", HOST, platform::PATH, platform::SIZE + 64 * 1024)?;

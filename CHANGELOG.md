@@ -1,5 +1,13 @@
 # Değişiklikler
 
+## 0.1.6
+
+- Kullanıcının bir şey yapması gereken durumlar üç sistemde de bildirimle söylenir: art arda yanlış PIN, kilitli PIN, PW Signer'ın
+  nedenini göstermediği imza hataları, izni reddedilmiş site, geç verilen izin, yanlış yönlendirilmiş PW Signer adresi, kapalı akıllı
+  kart servisi, süresi dolan veya 30 günden az kalan kart
+- Yerel sertifika yoksa veya güvenilenlerden silinmişse Windows ve macOS'ta kurmayı önerir; Hokka artık sessizce kapanmaz
+- Sürücüsü olmayan işlemcilerde indirme denenmez, nedeni söylenir
+
 ## 0.1.5
 
 - PW Signer (SGK / OGN / Reçetem…), UYAP, Türksat, TOBB ve GİB servisleri

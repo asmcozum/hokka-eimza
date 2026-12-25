@@ -45,12 +45,24 @@ fn follow(context: &Context, last: &mut Option<Seen>, changed: &dyn Fn(usize)) -
     }
 }
 
+/// Servis bu kadar denemede (5 saniyede bir) açılmazsa kullanıcıya söylenir: yeniden başlıyor olabilir.
+const PATIENCE: u32 = 3;
+
 pub fn watch(changed: impl Fn(usize) + Send + 'static) {
     std::thread::spawn(move || {
         let mut last: Option<Seen> = None;
         let mut reported = None;
+        let mut failures = 0;
+        // macOS, hiç okuyucu takılmamışken de hata verir: orada ancak görülmüş bir okuyucu kaybolduysa söylenir.
+        let mut expected = !cfg!(target_os = "macos");
         loop {
-            let error = Context::establish(Scope::User).and_then(|c| follow(&c, &mut last, &changed)).err();
+            let context = Context::establish(Scope::User);
+            failures = if context.is_ok() { 0 } else { failures + 1 };
+            let error = context.and_then(|c| follow(&c, &mut last, &changed)).err();
+            expected |= last.as_ref().is_some_and(|seen| !seen.is_empty());
+            if failures == PATIENCE && expected {
+                crate::uyari::reader_service();
+            }
             if error != reported {
                 println!("Akıllı kart servisi kullanılamıyor: {error:?}");
                 reported = error;

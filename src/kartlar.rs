@@ -2,7 +2,7 @@
 //! Takılı kartların menüdeki satırları ve simgenin kart durumu.
 use crate::driver::{self, download};
 use crate::token::TokenService;
-use crate::{durum, locked, tepsi};
+use crate::{durum, locked, tepsi, uyari};
 use std::sync::{Arc, Mutex};
 use time::OffsetDateTime;
 
@@ -15,6 +15,8 @@ struct Seen {
     present: usize,
     /// Geçerli sertifikalardan ilk dolacak olanın bitişi.
     expires: Option<OffsetDateTime>,
+    /// Kartların en son dolacak sertifikalarının bitişi.
+    ends: Vec<OffsetDateTime>,
 }
 
 pub struct Cards {
@@ -45,12 +47,13 @@ impl Cards {
         self.read(&mut locked(&self.seen));
     }
 
-    /// Takılı kartın sertifikası bu arada dolduysa durumu yeniler.
+    /// Takılı kartın sertifikası bu arada dolduysa durumu yeniler, bitişi yaklaştıysa haber verir.
     pub fn check_expiry(&self) {
         let mut seen = locked(&self.seen);
         if seen.expires.is_some_and(|end| end < OffsetDateTime::now_utc()) {
             self.read(&mut seen);
         }
+        seen.ends.iter().copied().for_each(uyari::expiry);
     }
 
     fn show(&self, lines: Option<Vec<String>>) {
@@ -64,6 +67,7 @@ impl Cards {
         }
         self.show(None);
         seen.expires = None;
+        seen.ends.clear();
         let mut lines = Vec::new();
         for terminal in self.service.refresh(seen.present) {
             let entries = self.service.list_certificates(terminal.slot);
@@ -76,6 +80,8 @@ impl Cards {
             };
             lines.push(format!("{} ({state})", terminal.name));
             seen.expires = seen.expires.into_iter().chain(end).min();
+            // Yenilenen kartta eski sertifika da durabilir: en geç dolana bakılır.
+            seen.ends.extend(entries.iter().flatten().map(|e| e.info.not_after).max());
         }
         println!("Kart durumu: {} takılı, {} tanınan e-imza.", seen.present, lines.len());
         if seen.present > 0 && lines.is_empty() && driver::open_verified().is_err() {
@@ -83,6 +89,7 @@ impl Cards {
         }
         self.show(Some(lines));
         durum::card(seen.expires.is_some());
+        seen.ends.iter().copied().for_each(uyari::expiry);
     }
 }
 
@@ -91,6 +98,7 @@ fn missing_driver() -> &'static str {
     download::start(false);
     match download::state() {
         download::State::Failed => "Kart takılı, AKİS sürücüsü kurulamadı",
+        download::State::Unsupported => "Kart takılı, bu işlemci için AKİS sürücüsü yok",
         _ => "AKİS sürücüsü indiriliyor…",
     }
 }

@@ -44,6 +44,11 @@ pub fn newest() -> Result<(Vec<u8>, i64), String> {
     find().map(|(c, end)| (c.to_der().to_vec(), end))
 }
 
+/// Güvenilenlerden silinmiş mi. Okunamayan depo silinmiş sayılmaz.
+pub fn is_distrusted(der: &[u8]) -> bool {
+    open("Root").is_ok_and(|store| !store.certs().any(|c| c.to_der() == der))
+}
+
 pub fn load() -> Result<Current, String> {
     let (cert, _) = find()?;
     let der = cert.to_der().to_vec();
@@ -233,10 +238,10 @@ fn message(text: &str, flags: MESSAGEBOX_STYLE) -> i32 {
     unsafe { MessageBoxW(null_mut(), text.as_ptr(), title.as_ptr(), flags | MB_SETFOREGROUND | MB_TOPMOST) }
 }
 
-pub fn ask(state: &str) -> bool {
+pub fn ask(state: &str, question: &str, _yes: &str) -> bool {
     let text = format!(
-        "{state}\n\nŞimdi yenilensin mi?\n\nYeni sertifika bu bilgisayarda üretilir, internete bağlanılmaz. \
-        Ardından Windows, sertifikayı eklemek ve eskisini silmek için onay ister; ikisinde de \"Evet\" seçin.\n\n\
+        "{state}\n\n{question}\n\nYeni sertifika bu bilgisayarda üretilir, internete bağlanılmaz. \
+        Ardından Windows, sertifikayı eklemek ve varsa eskisini silmek için onay ister; \"Evet\" seçin.\n\n\
         Kartınızdaki e-imza ve PIN bundan etkilenmez."
     );
     message(&text, MB_YESNO | MB_ICONWARNING) == IDYES
@@ -294,6 +299,12 @@ unsafe extern "system" fn raise(window: HWND, process: LPARAM) -> BOOL {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn missing_trust_is_noticed() {
+        let known = open("Root").unwrap().certs().next().unwrap().to_der().to_vec();
+        assert!(!is_distrusted(&known) && is_distrusted(b"baska"));
+    }
 
     /// Kişisel depoda geçici sertifika oluşturur, doğrular, siler. Güvenilenlere dokunmaz.
     #[test]

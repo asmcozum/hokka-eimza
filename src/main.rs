@@ -5,10 +5,10 @@ use hokka::baglanti::{Services, services};
 use hokka::erisim::Guarded;
 use hokka::kartlar::Cards;
 use hokka::pkcs11::Pkcs11Card;
-use hokka::sertifika::{self, Credential};
+use hokka::sertifika;
 use hokka::servis::Service;
 use hokka::token::{Card, TokenService};
-use hokka::{driver, durum, okuyucu, onay, pwsigner, servis, surum, tepsi};
+use hokka::{driver, durum, okuyucu, onay, pwsigner, servis, surum, tepsi, uyari};
 use std::process::exit;
 use std::sync::Arc;
 use std::time::Duration;
@@ -124,20 +124,18 @@ fn run() {
         return;
     }
     println!("Hokka {} başladı.", env!("CARGO_PKG_VERSION"));
-    #[cfg(target_os = "linux")]
-    if !sertifika::prepare() {
-        return; // nedeni kayıtlarda
-    }
-    let credential = Credential::load().unwrap_or_else(|e| {
-        println!("{e}");
-        exit(1);
-    });
+    let Some(credential) = sertifika::open() else {
+        // Hata koduyla çıkılmaz: macOS programı yeniden açar ve soru yinelenirdi.
+        println!("Yerel sertifika olmadan Hokka açılamaz.");
+        return;
+    };
     let service = Arc::new(
         TokenService::new(|| {
             let (path, hold) = driver::open_verified()?;
             Ok(Box::new(Pkcs11Card::new(path, Some(hold))?) as Box<dyn Card>)
         })
-        .with_status(durum::driver),
+        .with_status(durum::driver)
+        .with_warning(uyari::card),
     );
     let Services { all, pwsigner } = services(&Arc::new(Guarded::new(service.clone(), onay::gate)), &credential);
     // Her açılışta bütün servisler açılır; menüden kapatma yalnızca bu çalışma içindir.
@@ -177,6 +175,9 @@ fn check_address(service: &Service) {
     let warning = pwsigner::is_misdirected().then_some("adresi bu bilgisayarı göstermiyor, PIN girmeyin");
     if service.warn(warning) {
         println!("{}", warning.map_or("PW Signer adresi düzeldi.".into(), |w| format!("PW Signer: {w}")));
+        if warning.is_some() {
+            uyari::misdirected();
+        }
         tepsi::refresh();
     }
 }

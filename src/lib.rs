@@ -38,6 +38,7 @@ pub mod tobb;
 pub mod token;
 pub mod turksat;
 pub mod uyap;
+pub mod uyari;
 mod websocket;
 pub mod zaman;
 

@@ -2,8 +2,8 @@
 //! Hangi sitenin ve programın karta erişebileceği. Bilinenler sorulmaz; ötekiler ilk istekte kullanıcıya sorulur.
 //! Yanıtlar mühürlü bir dosyada saklanır ve menüden değiştirilebilir. Dosya Hokka dışında değişirse bütün yanıtlar
 //! silinir ve yeniden sorulur.
-use crate::{ayar, http, locked, muhur, tepsi};
-use std::collections::{BTreeMap, HashMap};
+use crate::{ayar, http, locked, muhur, tepsi, uyari};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::ErrorKind;
 use std::path::PathBuf;
 use std::sync::{Condvar, Mutex};
@@ -38,6 +38,8 @@ struct State {
     path: Option<PathBuf>,
     asking: Option<String>,
     unanswered: HashMap<String, Instant>,
+    /// İsteği geri çevrilenler: sonradan verilen izin, sayfa yenilenince geçerli olur.
+    refused: HashSet<String>,
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
@@ -66,6 +68,7 @@ impl State {
         }
         self.entries.clear();
         self.unanswered.clear();
+        self.refused.clear();
         // Yazılamazsa aynı değişiklik için yeniden uyarılmaz.
         self.file = found;
         self.save();
@@ -94,6 +97,11 @@ impl State {
         self.entries.insert(site.into(), yes);
         self.save();
         println!("İzin: {} -> {}", label(site), if yes { "verildi" } else { "verilmedi" });
+        if !yes {
+            uyari::just_denied(&label(site));
+        } else if self.refused.remove(site) {
+            uyari::allowed_late(&label(site), is_program(site));
+        }
     }
 }
 
@@ -157,7 +165,12 @@ pub fn gate(origin: &str, ask: bool) -> Option<bool> {
     if site.contains(' ') {
         return None;
     }
-    decide(site, is_familiar(origin), || ask)
+    let answer = decide(site.clone(), is_familiar(origin), || ask);
+    // `ask` ise kullanıcı az önce yanıtladı.
+    if answer == Some(false) && !ask {
+        uyari::denied(&label(&site));
+    }
+    answer
 }
 
 /// `ask` yalnızca kayıtlı yanıt yoksa çağrılır.
@@ -169,8 +182,11 @@ pub fn decide(site: String, familiar: bool, ask: impl Fn() -> bool) -> Option<bo
     let mut guard = locked(&STATE);
     loop {
         let state = current(&mut guard);
-        if let Some(yes) = state.entries.get(&site) {
-            return Some(*yes);
+        if let Some(&yes) = state.entries.get(&site) {
+            if !yes {
+                state.refused.insert(site);
+            }
+            return Some(yes);
         }
         if familiar {
             state.set(&site, true);
@@ -189,7 +205,12 @@ pub fn decide(site: String, familiar: bool, ask: impl Fn() -> bool) -> Option<bo
                 answer(&site, tepsi::ask(&site));
             });
         }
-        let left = end.checked_duration_since(Instant::now())?;
+        let Some(left) = end.checked_duration_since(Instant::now()) else {
+            if state.asking.as_ref() == Some(&site) {
+                state.refused.insert(site);
+            }
+            return None;
+        };
         guard = CHANGED.wait_timeout(guard, left).unwrap_or_else(|e| e.into_inner()).0;
     }
 }
@@ -285,6 +306,19 @@ mod tests {
         second.check();
         assert!(second.entries.is_empty() && path.exists(), "çalışırken silinen dosya");
         std::fs::remove_dir_all(&folder).unwrap();
+    }
+
+    /// Geri çevrilen istekten sonra verilen izin kullanıcıya bir kez söylenir; zamanında verilen söylenmez.
+    #[test]
+    fn late_permission_is_noticed() {
+        let known = |site: &str| current(&mut locked(&STATE)).refused.contains(site);
+        current(&mut locked(&STATE)).set("gec.gov.tr", false);
+        assert!(!known("gec.gov.tr"), "istek gelmedi");
+        assert_eq!(gate("https://gec.gov.tr", false), Some(false));
+        assert!(known("gec.gov.tr"));
+        assert!(toggle("gec.gov.tr") && !known("gec.gov.tr"));
+        assert_eq!(gate("https://gec.gov.tr", false), Some(true));
+        assert!(!known("gec.gov.tr"));
     }
 
     #[test]

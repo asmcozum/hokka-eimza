@@ -2,7 +2,7 @@
 # Arch Linux ve türevleri. Derlemez: aynı sürümün tar.gz dosyasındaki programı paketler.
 # hokka-<sürüm>-linux-x64.tar.gz bu klasöre konur, sonra: makepkg
 pkgname=hokka
-pkgver=0.1.5
+pkgver=0.1.6
 pkgrel=1
 pkgdesc="AKİS kartlarıyla web sayfalarında e-imza için açık kaynak yerel servis"
 arch=(x86_64)

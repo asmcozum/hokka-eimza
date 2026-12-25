@@ -40,6 +40,21 @@ pub fn started(der: &[u8]) -> bool {
     X509Certificate::from_der(der).is_ok_and(|(_, c)| c.validity().not_before.timestamp() <= now())
 }
 
+/// Güven kaydı silinmiş veya reddedilmiş mi. Okunamayan kayıt silinmiş sayılmaz.
+#[cfg(target_os = "macos")]
+pub fn is_distrusted(der: &[u8]) -> bool {
+    use security_framework::certificate::SecCertificate;
+    use security_framework::trust_settings::{Domain, TrustSettings, TrustSettingsForCertificate};
+    /// errSecItemNotFound, errSecNoTrustSettings
+    const MISSING: [i32; 2] = [-25300, -25263];
+    SecCertificate::from_der(der).is_ok_and(|cert| {
+        match TrustSettings::new(Domain::User).tls_trust_settings_for_certificate(&cert) {
+            Ok(found) => matches!(found, Some(TrustSettingsForCertificate::Deny)),
+            Err(e) => MISSING.contains(&e.code()),
+        }
+    })
+}
+
 pub fn load() -> Result<Current, String> {
     let (der, _) = newest()?;
     let key = fs::read(folder()?.join("yerel.key")).map_err(|e| format!("Yerel anahtar okunamadı: {}", e.kind()))?;
@@ -242,13 +257,15 @@ pub fn remove_all() -> Result<(), String> {
     result
 }
 
-pub fn ask(text: &str) -> bool {
+pub fn ask(text: &str, question: &str, yes: &str) -> bool {
     println!("{text} Yenilemek için: hokka --yenile");
     #[cfg(target_os = "macos")]
-    return crate::tepsi::choose("Hokka e-İmza", &format!("{text} Şimdi yenilensin mi?"), "Yenile", "Sonra", || true)
-        == Some(true);
+    return crate::tepsi::choose("Hokka e-İmza", &format!("{text} {question}"), yes, "Sonra", || true) == Some(true);
     #[cfg(not(target_os = "macos"))]
-    false
+    {
+        let _ = (question, yes);
+        false
+    }
 }
 
 pub fn tell(text: &str, _error: bool) {
@@ -267,5 +284,12 @@ mod tests {
         let (der, key, _) = super::generate().unwrap();
         assert!(super::end(&der).unwrap() > super::now() + 800 * super::DAY);
         super::Identity::new(der, key).unwrap();
+    }
+
+    #[test]
+    #[cfg(target_os = "macos")]
+    fn missing_trust_is_noticed() {
+        assert!(super::is_distrusted(&super::generate().unwrap().0));
+        assert!(!super::is_distrusted(b"bozuk"), "okunamayan sertifika silinmiş sayılmaz");
     }
 }

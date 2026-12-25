@@ -22,6 +22,8 @@ pub enum Error {
     Lost,
     PinIncorrect,
     PinLocked,
+    /// Art arda yanlış PIN: kart çıkarılıp takılana kadar karta PIN gönderilmez.
+    Blocked,
     /// Kartın kabul ettiği uzunlukta değil; karta gönderilmedi.
     PinLength,
     Other(String),
@@ -33,6 +35,7 @@ impl std::fmt::Display for Error {
             Error::Lost => f.write_str("Kart bağlantısı koptu."),
             Error::PinIncorrect => f.write_str("PIN yanlış."),
             Error::PinLocked => f.write_str("PIN kilitli."),
+            Error::Blocked => f.write_str("Art arda yanlış PIN: kart kilitlenmesin diye durduruldu. Kartı çıkarıp takın."),
             Error::PinLength => f.write_str("PIN uzunluğu geçersiz; karta gönderilmedi."),
             Error::Other(m) => f.write_str(m),
         }
@@ -128,6 +131,9 @@ type Factory = Box<dyn Fn() -> Result<Box<dyn Card>> + Send>;
 /// Sürücünün çalışıp çalışmadığı bildirilir.
 type Status = Box<dyn Fn(bool) + Send + Sync>;
 
+/// Kullanıcının bilmesi gereken hata.
+type Warn = Box<dyn Fn(&Error) + Send + Sync>;
+
 struct State {
     factory: Factory,
     card: Option<Box<dyn Card>>,
@@ -138,6 +144,7 @@ struct State {
 pub struct TokenService {
     state: Mutex<State>,
     status: Option<Status>,
+    warn: Option<Warn>,
 }
 
 impl State {
@@ -286,6 +293,7 @@ impl TokenService {
         TokenService {
             state: Mutex::new(State { factory: Box::new(factory), card: None, cache: HashMap::new(), pins: PinGuard::default() }),
             status: None,
+            warn: None,
         }
     }
 
@@ -293,6 +301,19 @@ impl TokenService {
     pub fn with_status(mut self, status: impl Fn(bool) + Send + Sync + 'static) -> Self {
         self.status = Some(Box::new(status));
         self
+    }
+
+    /// `warn`: koruma devreye girince, koruma sürerken yapılan her denemede, kartın PIN'i kilitliyse ve `announce` ile çağrılır.
+    pub fn with_warning(mut self, warn: impl Fn(&Error) + Send + Sync + 'static) -> Self {
+        self.warn = Some(Box::new(warn));
+        self
+    }
+
+    /// Sayfanın göstermediği hatayı kullanıcıya bildirir.
+    pub fn announce(&self, error: &Error) {
+        if let Some(warn) = &self.warn {
+            warn(error);
+        }
     }
 
     fn lock(&self) -> MutexGuard<'_, State> {
@@ -439,13 +460,21 @@ impl TokenService {
         }
         let mut s = self.lock();
         let (token, entry) = s.find(slot, serial)?;
-        if s.pins.is_blocked(&token) {
-            return other("Art arda yanlış PIN: kart kilitlenmesin diye durduruldu. Kartı çıkarıp takın.");
-        }
-        let result = s.login(slot, &token, pin).and_then(|session| work(&mut Signer { entry: &entry, session }));
+        let result = if s.pins.is_blocked(&token) {
+            Err(Error::Blocked)
+        } else {
+            s.login(slot, &token, pin).and_then(|session| work(&mut Signer { entry: &entry, session }))
+        };
         if matches!(result, Err(Error::Lost)) {
             s.cache.remove(&slot);
             s.reset();
+        }
+        let blocked = s.pins.is_blocked(&token);
+        drop(s);
+        match &result {
+            Err(Error::PinLocked) => self.announce(&Error::PinLocked),
+            _ if blocked => self.announce(&Error::Blocked),
+            _ => {}
         }
         result
     }

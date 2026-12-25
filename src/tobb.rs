@@ -90,7 +90,7 @@ fn code(e: Error) -> u32 {
         Error::PinIncorrect | Error::PinLength => PIN_WRONG,
         Error::Lost => CARD_NOT_PRESENT,
         Error::PinLocked => PIN_LOCKED,
-        Error::Other(_) => INTERNAL,
+        Error::Blocked | Error::Other(_) => INTERNAL,
     }
 }
 

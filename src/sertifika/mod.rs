@@ -77,13 +77,42 @@ fn needed() -> Option<&'static str> {
 
 /// Linux'ta depolar soru sormaz: eksik, bozuk veya süresi dolmak üzere olan sertifika açılışta kendiliğinden kurulur
 /// ve yalnızca kayıtlara yazılır.
-/// Yenilenemezse eskisiyle devam edilir; hiç yoksa servis açılamaz.
+/// Yenilenemezse eskisiyle devam edilir; hiç yoksa servis açılamaz ve nedeni bildirilir.
 #[cfg(target_os = "linux")]
-pub fn prepare() -> bool {
-    if let Some(done) = needed() {
-        finish(platform::replace(), done);
+pub fn open() -> Option<Credential> {
+    let result = needed().map_or(Ok(()), |done| {
+        let result = platform::replace();
+        finish(result.clone(), done);
+        result
+    });
+    let credential = Credential::load();
+    if let Err(e) = &credential {
+        println!("{e}");
+        crate::tepsi::notify(&format!("Hokka açılamadı: yerel sertifika kurulamadı. {}", result.err().unwrap_or(e.clone())));
+        // Oturum yöneticisi, program kapanınca başlattığı bildirim komutunu da sonlandırır.
+        std::thread::sleep(Duration::from_secs(2));
     }
-    platform::load().is_ok()
+    credential.ok()
+}
+
+/// Sertifika yoksa veya kullanılamıyorsa kurmayı önerir; sertifikasız servis açılamaz.
+#[cfg(not(target_os = "linux"))]
+pub fn open() -> Option<Credential> {
+    let load = || Credential::load().map_err(|e| println!("{e}")).ok();
+    load().or_else(|| {
+        let state = "Hokka'nın yerel bağlantı sertifikası kurulu değil. Sertifika kurulmadan Hokka açılamaz ve e-imza çalışmaz.";
+        offer(state, "Şimdi kurulsun mu?", "Kur", "kuruldu");
+        load()
+    })
+}
+
+/// Sertifika güvenilenlerden silinmiş mi. Kaldırma veya yenileme sürüyor olabilir: kısa süre sonra yeniden bakılır.
+#[cfg(not(target_os = "linux"))]
+fn is_distrusted(der: &[u8]) -> bool {
+    platform::is_distrusted(der) && {
+        std::thread::sleep(Duration::from_secs(10));
+        platform::newest().is_ok_and(|(now, _)| now == der) && platform::is_distrusted(der)
+    }
 }
 
 /// Süreyi ve tarayıcı depolarını izler. Çalışırken `--kaldir` ile silinen sertifika geri kurulmaz.
@@ -109,19 +138,31 @@ pub fn watch(credential: Credential) {
     });
 }
 
-/// Bitişe az kala günde en çok bir kez uyarır; bu sırada servis çalışmaya devam eder.
+/// Bitişe az kala veya sertifika güvenilenlerden silinmişse günde en çok bir kez sorar; bu sırada servis çalışmaya devam eder.
 #[cfg(not(target_os = "linux"))]
 pub fn watch(credential: Credential) {
     std::thread::spawn(move || {
         let mut asked: Option<Moment> = None;
         loop {
             credential.refresh();
-            if platform::newest().is_ok_and(|(_, end)| should_warn(end, now()))
-                && asked.is_none_or(|t| t.elapsed() > Duration::from_secs(DAY as u64))
+            if asked.is_none_or(|t| t.elapsed() > Duration::from_secs(DAY as u64))
+                && let Ok((der, end)) = platform::newest()
             {
-                offer_renewal();
-                asked = Some(Moment::now());
-                continue;
+                let offered = if should_warn(end, now()) {
+                    offer_renewal();
+                    true
+                } else if is_distrusted(&der) {
+                    let state = "Yerel bağlantı sertifikası, bilgisayarın güvendiği sertifikalar arasından silinmiş. Bu durumda SGK, \
+                                 Reçetem, Türksat ve GİB'de e-imza çalışmaz.";
+                    offer(state, "Şimdi yeniden kurulsun mu?", "Kur", "kuruldu");
+                    true
+                } else {
+                    false
+                };
+                if offered {
+                    asked = Some(Moment::now());
+                    continue;
+                }
             }
             std::thread::sleep(Duration::from_secs(60));
         }
@@ -156,10 +197,14 @@ pub fn offer_renewal() {
         Ok(d) => format!("süresinin dolmasına {d} gün kaldı. Süre dolunca SGK, Reçetem, Türksat ve GİB'de e-imza durur."),
         Err(_) => "bulunamadı.".to_string(),
     };
-    if platform::ask(&format!("Bu bilgisayardaki yerel bağlantı sertifikasının {state}")) {
-        renew();
+    offer(&format!("Bu bilgisayardaki yerel bağlantı sertifikasının {state}"), "Şimdi yenilensin mi?", "Yenile", "yenilendi");
+}
+
+fn offer(state: &str, question: &str, yes: &str, done: &str) {
+    if platform::ask(state, question, yes) {
+        finish(platform::replace(), done);
     } else {
-        println!("Sertifika yenileme ertelendi.");
+        println!("Yerel sertifika işlemi ertelendi.");
     }
 }
 
