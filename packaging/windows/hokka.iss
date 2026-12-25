@@ -37,10 +37,26 @@ CloseApplications=force
 Name: "tr"; MessagesFile: "compiler:Languages\Turkish.isl"
 Name: "en"; MessagesFile: "compiler:Default.isl"
 
+[CustomMessages]
+tr.YasalBaslik=Yasal Uyarılar
+en.YasalBaslik=Legal Notice
+tr.YasalAciklama=Devam etmeden önce lütfen aşağıdaki uyarıları okuyun.
+en.YasalAciklama=Please read the following notice before continuing.
+tr.YasalYonerge=Kuruluma devam edebilmek için bu uyarıları kabul etmelisiniz.
+en.YasalYonerge=You must accept this notice before continuing with the installation.
+tr.YasalKabul=Uyarıları okudum ve &kabul ediyorum.
+en.YasalKabul=I have read and &accept the notice.
+tr.YasalRet=Uyarıları kabul &etmiyorum.
+en.YasalRet=I &do not accept the notice.
+tr.YasalDosya=yasal-uyarilar.txt
+en.YasalDosya=legal-notice.txt
+
 [Tasks]
 Name: "baslangic"; Description: "Windows açılınca Hokka'yı başlat"
 
 [Files]
+Source: "yasal-uyarilar.txt"; Flags: dontcopy
+Source: "legal-notice.txt"; Flags: dontcopy
 Source: "..\..\target\release\hokka.exe"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE-EXCEPTION"; DestDir: "{app}"; Flags: ignoreversion
@@ -66,6 +82,45 @@ Filename: "{app}\hokka.exe"; Parameters: "--kaldir"; RunOnceId: "Sertifika"
 Type: filesandordirs; Name: "{localappdata}\Hokka\surucu"
 
 [Code]
+var
+  Yasal: TOutputMsgMemoWizardPage;
+  Kabul, Ret: TNewRadioButton;
+
+procedure YasalSecildi(Sender: TObject);
+begin
+  WizardForm.NextButton.Enabled := Kabul.Checked;
+end;
+
+function Secenek(Ornek: TNewRadioButton; Metin: String): TNewRadioButton;
+begin
+  Result := TNewRadioButton.Create(Yasal);
+  Result.Parent := Yasal.Surface;
+  Result.SetBounds(Ornek.Left, Ornek.Top, Ornek.Width, Ornek.Height);
+  Result.Anchors := Ornek.Anchors;
+  Result.Caption := CustomMessage(Metin);
+  Result.OnClick := @YasalSecildi;
+end;
+
+// Lisans sayfasıyla aynı düzende, onaylanmadan geçilemeyen ikinci sayfa.
+procedure InitializeWizard;
+begin
+  Yasal := CreateOutputMsgMemoPage(wpLicense, CustomMessage('YasalBaslik'), CustomMessage('YasalAciklama'), CustomMessage('YasalYonerge'), '');
+  ExtractTemporaryFile(CustomMessage('YasalDosya'));
+  Yasal.RichEditViewer.Lines.LoadFromFile(ExpandConstant('{tmp}\') + CustomMessage('YasalDosya'));
+  Yasal.RichEditViewer.Height := WizardForm.LicenseAcceptedRadio.Top - Yasal.RichEditViewer.Top - ScaleY(8);
+  Kabul := Secenek(WizardForm.LicenseAcceptedRadio, 'YasalKabul');
+  Ret := Secenek(WizardForm.LicenseNotAcceptedRadio, 'YasalRet');
+  // Sessiz kurulumda lisans gibi kabul edilmiş sayılır.
+  Kabul.Checked := WizardSilent;
+  Ret.Checked := not WizardSilent;
+end;
+
+procedure CurPageChanged(CurPageID: Integer);
+begin
+  if CurPageID = Yasal.ID then
+    YasalSecildi(nil);
+end;
+
 // Hokka belleğini başka programlara kapattığı için Windows onu kendiliğinden kapatamaz: dosyalar değişmeden önce burada durdurulur.
 function PrepareToInstall(var NeedsRestart: Boolean): String;
 var

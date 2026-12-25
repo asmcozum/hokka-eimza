@@ -1,0 +1,27 @@
+﻿YASAL UYARILAR
+
+HOKKA YALNIZCA BİR BAĞLANTI ARAYÜZÜDÜR
+
+1. Güvenli elektronik imza oluşturma aracı değildir. İmzayı kartınız oluşturur; Hokka site ile kart arasında aracılık eder. Elektronik sertifika hizmet sağlayıcısı (ESHS) da değildir.
+
+2. Hiçbir kurum veya şirketle ilişkisi yoktur, hiçbir kurum tarafından onaylanmamıştır.
+
+3. Kurum bilgisayarında kullanımı, ilgili kurumun Siber Güvenlik Daire Başkanlığının, yoksa bilgi işlem biriminin gözetimine tabidir.
+
+PIN YALNIZCA GÜVENİLİR SİTELERDE GİRİLMELİDİR
+
+4. Neyin imzalanacağını PIN'i girdiğiniz site belirler. Hokka belgeyi göstermez, imzadan önce ayrıca onay sormaz.
+
+5. PIN'i girdiğiniz site görür. Hokka PIN'i diske kaydetmez, internete göndermez.
+
+6. İzinli siteler, kart takılıyken adınızı ve T.C. kimlik numaranızı PIN sormadan okuyabilir. Kullanmadığınızda kartı çıkarın.
+
+7. Hokka zararlı yazılıma karşı koruma sağlamaz. Bilgisayarınızdaki zararlı bir program sertifika bilginizi okuyabilir, yazdığınız PIN'i görebilir.
+
+SORUMLULUK
+
+8. E-imza kullanımından doğan hukuki sorunların sorumluluğu tamamen kullanıcınındır.
+
+9. Hokka, yasaların izin verdiği ölçüde garantisiz sunulur; imzanın hukuki geçerliliğini garanti etmez.
+
+Bu uyarılar, GNU Genel Kamu Lisansı'nın size verdiği hakları kısıtlamaz.

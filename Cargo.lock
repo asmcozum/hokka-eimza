@@ -755,7 +755,7 @@ dependencies = [
 
 [[package]]
 name = "hokka"
-version = "0.1.6"
+version = "0.1.7"
 dependencies = [
  "base64",
  "core-foundation",
