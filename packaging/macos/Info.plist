@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+  <key>CFBundleIdentifier</key><string>com.github.asmcozum.hokka</string>
+  <key>CFBundleName</key><string>Hokka</string>
+  <key>CFBundleDisplayName</key><string>Hokka</string>
+  <key>CFBundleExecutable</key><string>hokka</string>
+  <key>CFBundleIconFile</key><string>hokka</string>
+  <key>CFBundlePackageType</key><string>APPL</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleDevelopmentRegion</key><string>tr</string>
+  <key>CFBundleShortVersionString</key><string>@SURUM@</string>
+  <key>CFBundleVersion</key><string>@SURUM@</string>
+  <key>LSMinimumSystemVersion</key><string>11.0</string>
+  <key>LSUIElement</key><true/>
+  <key>NSHighResolutionCapable</key><true/>
+</dict></plist>

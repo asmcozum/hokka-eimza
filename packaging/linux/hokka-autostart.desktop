@@ -1,0 +1,9 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Desktop Entry]
+Type=Application
+Name=Hokka e-İmza
+Comment=Web sayfalarında e-imza için yerel servis
+Exec=hokka
+TryExec=hokka
+Icon=hokka
+Terminal=false

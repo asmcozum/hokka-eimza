@@ -1,0 +1,69 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# AKİS sürücüsünün yeni sürümü çıktı mı, Hokka'nın indirdiği paket hâlâ yerinde ve çalışıyor mu.
+name: AKİS sürücüsü
+on:
+  schedule:
+    - cron: "41 5 * * 3"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["src/driver/download/**", tests/surucu.rs, scripts/surucu-denetimi.js, .github/workflows/surucu.yml]
+permissions:
+  contents: read
+env:
+  RUST: "1.100.1"
+jobs:
+  surum:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    outputs:
+      sonuc: ${{ steps.denetim.outputs.sonuc }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - id: denetim
+        run: |
+          KOD=0; node scripts/surucu-denetimi.js > sonuc.txt || KOD=$?
+          cat sonuc.txt
+          if [ $KOD != 0 ]; then { echo "sonuc<<SON"; cat sonuc.txt; echo SON; } >> "$GITHUB_OUTPUT"; fi
+
+  paket:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, ubuntu-22.04, macos-15]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: rustup toolchain install $RUST --profile minimal && rustup default $RUST
+        shell: bash
+      - name: Kart okuyucu kitaplığı (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libpcsclite-dev
+      - run: cargo test --locked --test surucu -- --ignored --nocapture
+
+  bildir:
+    needs: [surum, paket]
+    if: ${{ !cancelled() && (needs.surum.outputs.sonuc != '' || needs.surum.result == 'failure' || needs.paket.result == 'failure') }}
+    runs-on: ubuntu-22.04
+    timeout-minutes: 5
+    permissions:
+      issues: write
+    steps:
+      - name: Aynı konu açık değilse aç
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          SONUC: ${{ needs.surum.outputs.sonuc }}
+          PAKET: ${{ needs.paket.result }}
+        run: |
+          BASLIK="AKİS sürücüsü denetimi"
+          if [ "$(gh issue list --state open --json title --jq "[.[] | select(.title == \"$BASLIK\")] | length")" != 0 ]; then echo "Konu zaten açık."; exit 0; fi
+          [ "$PAKET" != failure ] || SONUC="$SONUC
+
+          Hokka'nın indirdiği paket alınamadı veya çalışmadı."
+          gh issue create --title "$BASLIK" --body "$SONUC
+
+          Ayrıntı: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID"

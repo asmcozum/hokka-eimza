@@ -1,0 +1,21 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+name: Hata bildirimi
+description: Bir sayfa ya da kart çalışmıyor
+body:
+  - type: markdown
+    attributes:
+      value: "**PIN, T.C. kimlik numarası, sertifika veya ekran görüntüsünde kişisel bilgi paylaşmayın.** Güvenlik açığı için SECURITY.md yolunu kullanın."
+  - type: input
+    attributes: { label: Sayfanın adresi, placeholder: "https://..." }
+    validations: { required: true }
+  - type: dropdown
+    attributes: { label: İşletim sistemi, options: [Windows, Linux, macOS] }
+    validations: { required: true }
+  - type: input
+    attributes: { label: Hokka sürümü }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Ne oldu?, description: Sayfadaki hata metni ve adımlar }
+    validations: { required: true }
+  - type: textarea
+    attributes: { label: Günlük, description: "Windows: %LOCALAPPDATA%\\Hokka\\hokka.log · Linux: ~/.local/state/hokka/hokka.log · macOS: ~/Library/Logs/hokka.log", render: text }

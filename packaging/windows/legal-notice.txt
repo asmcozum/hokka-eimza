@@ -1,0 +1,27 @@
+﻿LEGAL NOTICE
+
+HOKKA IS ONLY A CONNECTION INTERFACE
+
+1. It is not a secure signature creation device or a certificate provider. Your card creates the signature; Hokka passes data between the site and the card.
+
+2. It is not affiliated with or endorsed by any public body or vendor.
+
+3. Use on institutional computers is subject to the oversight of that institution's cybersecurity or IT department.
+
+ENTER YOUR PIN ONLY ON SITES YOU TRUST
+
+4. The site where you enter your PIN decides what is signed. Hokka shows no preview and does not ask again before signing.
+
+5. The site sees the PIN you enter. Hokka does not save the PIN to disk or send it over the internet.
+
+6. Allowed sites can read the name and national ID in your certificate without a PIN while the card is inserted. Remove the card when you are not using it.
+
+7. Hokka does not protect against malware. A malicious program on your computer may read your certificate and see the PIN you type.
+
+LIABILITY
+
+8. You are solely responsible for legal issues arising from the use of your e-signature.
+
+9. To the extent permitted by law, Hokka comes with no warranty and does not guarantee the legal validity of a signature.
+
+This notice does not restrict the rights granted to you by the GNU General Public License.

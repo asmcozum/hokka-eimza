@@ -1,0 +1,25 @@
+PKCS#11 module exception to the GNU General Public License
+
+Additional permission under GNU GPL version 3 section 7
+
+If you modify this Program, or any covered work, by loading, linking or
+combining it with a module that is accessed through the PKCS#11 (Cryptoki)
+interface, such as a smart card or security token driver (or a modified
+version of that module), containing parts covered by the terms of that
+module's own license, the licensors of this Program grant you additional
+permission to convey the resulting work.
+
+This permission does not grant any right to the module itself, whose own
+license continues to apply. It does not extend to any other proprietary
+component, and it does not remove the obligation to provide the
+Corresponding Source of this Program and of your modifications to it.
+
+If you modify this Program, you may extend this exception to your version,
+but you are not obligated to do so. If you do not wish to do so, delete this
+exception statement from your version.
+
+---
+Türkçe açıklama (bağlayıcı olan yukarıdaki İngilizce metindir):
+Hokka e-İmza, PKCS#11 arayüzüyle erişilen kapalı kaynaklı kart sürücüleriyle
+birlikte kullanılabilir ve dağıtılabilir. Bu izin yalnızca sürücüyü kapsar.
+Hokka'nın ve üzerinde yapılan değişikliklerin kaynağı yine GPL ile açılmalıdır.

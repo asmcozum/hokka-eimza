@@ -1,0 +1,11 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+post_install() {
+  cat <<'SON'
+Kart okuyucu servisi kapalıysa: sudo systemctl enable --now pcscd.socket
+Hokka oturum açılınca kendiliğinden başlar; hemen kullanmak için uygulama menüsünden açın.
+SON
+}
+
+pre_remove() {
+  echo "Yerel sertifika kullanıcı hesabında kalır; silmek için paketi kaldırmadan önce: hokka --kaldir"
+}
